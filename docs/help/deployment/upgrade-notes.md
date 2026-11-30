@@ -26,6 +26,36 @@ deployment as soon as possible.
 migration Job reach the database by the app's labels:** see
 [Helm chart: migration pods carry their own labels](#helm-chart-migration-pods-carry-their-own-labels).
 
+**Action required in both editions** if your `PUBLIC_URL` uses HTTP on a non-loopback host,
+your custom MCP clients hard-code `/api/auth/mcp/*` endpoints, or you use Microsoft sign-in.
+See [Sign-in and MCP client authorization in both editions](#sign-in-and-mcp-client-authorization-in-both-editions).
+
+### Sign-in and MCP client authorization in both editions
+
+MCP clients discover the new OAuth endpoints and ask for consent on first authorization.
+New grants require an HTTPS `PUBLIC_URL` or HTTP on a loopback host. An installation on
+plain HTTP at another host keeps serving the UI and existing credentials. Configure HTTPS
+before connecting or reauthorizing an MCP client there.
+Clients with an existing grant can keep using it through its original expiry.
+If `AUTH_REQUIRE_MFA` covers a password account, MCP access tokens (including pre-upgrade tokens),
+refreshes and consent are refused until the user completes enrollment. Unexpired grants then work again.
+Refreshing an existing grant keeps its original deadline. After expiry, reconnect the client once.
+Custom clients with hard-coded endpoints must read OAuth discovery metadata before starting a new authorization.
+The registered ADFS callback address stays valid.
+
+Before upgrading a deployment with Microsoft sign-in, back up the database and verify the
+migration on a copy. Better Auth now identifies Microsoft users by their directory object ID.
+Migration 008 verifies stored Microsoft ID tokens against the tenant signing keys and the
+configured `MICROSOFT_CLIENT_ID` before mapping an account. For Enterprise Helm upgrades,
+set `config.microsoftClientId` to the existing sign-in application's client ID. The migration
+Job needs outbound HTTPS (TCP 443) to `login.microsoftonline.com` to fetch the tenant signing
+keys. If egress is restricted, allow that traffic and the database connection in
+`networkPolicy.egress.migrateRules` or in the inherited `networkPolicy.egress.extraRules`. If it cannot verify a mapping, it rolls
+back and reports the affected account row. Pause Microsoft sign-in and linking, match that
+row to a trusted Entra directory export, update its account ID and retry the migration.
+Check that signing in reaches the same user and memberships. Email addresses alone do not
+establish this mapping.
+
 ### Workspace integrators (Enterprise Edition managedUsers)
 
 Roll out the supporting backend to **every serving replica before issuing bound service keys**.
@@ -375,7 +405,9 @@ that server exposes, and changes the name the gateway reports to telemetry, upst
 PostgreSQL, OAuth providers and its own MCP clients; 1.8.0 refuses a `{ fromEnv }` name the operator
 has not listed, lets only owners and admins plan, apply or create `manage` keys, serves each
 person their own default profile on the gateway endpoint, and gives the Helm migration pods labels
-of their own. Before 1.0.0 the same was true of 0.3.0, 0.4.0, 0.6.0 and 0.7.0.
+of their own. New MCP grants require HTTPS outside loopback, custom MCP OAuth clients must
+discover endpoints, and Microsoft sign-in accounts need a verified directory mapping.
+Before 1.0.0 the same was true of 0.3.0, 0.4.0, 0.6.0 and 0.7.0.
 
 That is what makes the moving tags safe to pin:
 

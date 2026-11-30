@@ -50,9 +50,7 @@ spec:
             {{- toYaml .Values.securityContext | nindent 12 }}
           workingDir: /app/apps/backend
           command: ["node", "dist/main.js", "--edition-migrate"]
-          # Migrations need only DB creds + GATEWAY_ENCRYPTION_KEY (from the
-          # Secret), so the ConfigMap is intentionally NOT referenced — one less
-          # resource that would have to exist during the pre-install hook phase.
+          # The hook runs before the app ConfigMap exists. Render migration inputs directly.
           {{- if or (include "mcp-gateway.usesSecret" .) .Values.extraEnvFrom }}
           envFrom:
             {{- if include "mcp-gateway.usesSecret" . }}
@@ -63,9 +61,15 @@ spec:
             {{- toYaml . | nindent 12 }}
             {{- end }}
           {{- end }}
-          {{- with .Values.extraEnv }}
+          {{- if or .Values.config.microsoftClientId .Values.extraEnv }}
           env:
+            {{- with .Values.config.microsoftClientId }}
+            - name: MICROSOFT_CLIENT_ID
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
