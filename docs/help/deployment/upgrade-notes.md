@@ -213,6 +213,12 @@ fail while the policy takes effect; Kubernetes retries it.
 A failed migration Job stays for its logs. After `helm uninstall`, delete it with
 `kubectl delete job <fullname>-migrate`.
 
+### REST API (OpenAPI) connections are open to every member (informational)
+
+From 1.8.0 the owner, admin and member roles can create REST API (OpenAPI) connections; before,
+only the owner could. This needs no action. To keep connections away from internal hosts, set
+`MCP_ALLOW_PRIVATE_NETWORK_TARGETS=false` (it applies to all connection types). See [Outbound network policy](./security-model.md#5-outbound-network-policy-ssrf).
+
 ## 1.5.0 — `toolPrefix` no longer accepts the underscore; the gateway reports itself as `mcp-gateway`
 
 Two changes need action. The tool prefix applies to every deployment whose declarative config or
