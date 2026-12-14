@@ -82,8 +82,17 @@ their endpoints, provider registrations or account permissions work.
 
 In Google Cloud, enable **Google Tasks API** for Tasks and **People API** for Contacts.
 Create a **Web application** OAuth client and register the gateway callback above.
-Use an **External** consent audience for personal Google accounts; configure test users
-while the app is in testing. Set this client on each relevant managed preset.
+Use an **External** consent audience for personal Google accounts and set the publishing
+status to **In production**: in Testing, Google admits only listed test users and expires
+their refresh tokens after seven days. Set this client on each relevant managed preset.
+
+An unverified app In production with a sensitive scope works with limits: Google shows each
+member a warning that it has not verified the app before the consent screen, and caps the
+app at 100 new users in total ([unverified apps](https://support.google.com/cloud/answer/7454865)).
+Tell members to expect that warning (see [Per-user connections](./per-user-connections.md#connecting-a-catalog-offer-of-your-workspace)).
+A Google Workspace domain can also block sign-ins to third-party apps: its admin allows
+the app under the domain's third-party app access settings, otherwise Workspace accounts
+cannot connect while personal Gmail accounts can.
 
 | Service | Requested scope | Classification |
 | --- | --- | --- |
