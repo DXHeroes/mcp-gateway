@@ -227,8 +227,20 @@ secret:
     # DATABASE_URL: ""
     # AUTH_SECRET: ""
 
+# -- Outbound HTTP proxy for the app and migration pods. Sets NODE_USE_ENV_PROXY=1,
+# HTTPS_PROXY and HTTP_PROXY (from the Secret), NO_PROXY and CHECKPOINT_DISABLE=1.
+outboundProxy:
+  enabled: false
+  # -- Existing Secret holding the proxy URL, e.g. http://user:pass@proxy.example.com:3128
+  existingSecret: ""
+  # -- Key in existingSecret that holds the proxy URL.
+  secretKey: url
+  # -- Hosts reached directly, besides localhost, 127.0.0.1, ::1, .svc and .cluster.local.
+  # Host names and .suffix entries only; Node ignores CIDR ranges.
+  noProxy: []
+
 # -- Arbitrary extra env vars / sources, escape hatch for per-customer needs.
-# An outbound HTTP proxy is set here: see "Outbound proxy" in docs/help/deployment/installation.md.
+# An outbound HTTP proxy is set in outboundProxy above, not here.
 extraEnv: []
   # - name: SOME_FLAG
   #   value: "true"

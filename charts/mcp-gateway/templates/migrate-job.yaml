@@ -61,11 +61,14 @@ spec:
             {{- toYaml . | nindent 12 }}
             {{- end }}
           {{- end }}
-          {{- if or .Values.config.microsoftClientId .Values.extraEnv }}
+          {{- if or .Values.config.microsoftClientId .Values.outboundProxy.enabled .Values.extraEnv }}
           env:
             {{- with .Values.config.microsoftClientId }}
             - name: MICROSOFT_CLIENT_ID
               value: {{ . | quote }}
+            {{- end }}
+            {{- with include "mcp-gateway.outboundProxyEnv" . }}
+            {{- . | nindent 12 }}
             {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}

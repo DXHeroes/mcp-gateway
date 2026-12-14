@@ -46,21 +46,18 @@ Some networks let the gateway reach the internet only through an HTTP proxy. In 
 
 The gateway also needs DNS that can find outside host names. Use `https://` addresses for outside services, because many proxies allow only port 443.
 
-**Kubernetes (Helm).** Put the proxy address in a Secret. Then add the settings to `extraEnv` in your values file:
+**Kubernetes (Helm).** Put the proxy address in a Secret. Then turn on `outboundProxy` in your values file:
 
 ```yaml
-extraEnv:
-  - name: NODE_USE_ENV_PROXY
-    value: "1"
-  - name: HTTPS_PROXY
-    valueFrom: { secretKeyRef: { name: gateway-proxy, key: url } }
-  - name: HTTP_PROXY
-    valueFrom: { secretKeyRef: { name: gateway-proxy, key: url } }
-  - name: NO_PROXY
-    value: localhost,127.0.0.1,.svc,.cluster.local
-  - name: CHECKPOINT_DISABLE
-    value: "1"
+outboundProxy:
+  enabled: true
+  existingSecret: gateway-proxy   # key "url" (change it with secretKey): the proxy address
+  noProxy: [login.example.com]    # besides localhost, 127.0.0.1, ::1, .svc, .cluster.local
 ```
+
+The chart then sets the settings from the table above.
+
+A short Service name such as `http://toggl:8080` still goes through the proxy. Write it as `toggl.<namespace>.svc` or add it to `noProxy`.
 
 If `networkPolicy.enabled` is on, also allow traffic to the proxy in `networkPolicy.egress.extraRules`.
 

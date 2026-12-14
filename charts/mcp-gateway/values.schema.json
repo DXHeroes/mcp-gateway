@@ -195,6 +195,27 @@
       },
       "additionalProperties": false
     },
+    "outboundProxy": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "existingSecret": { "type": "string" },
+        "secretKey": { "type": "string", "minLength": 1 },
+        "noProxy": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "pattern": "^[^,\\s]+$" }
+        }
+      },
+      "additionalProperties": false,
+      "if": {
+        "properties": { "enabled": { "const": true } },
+        "required": ["enabled"]
+      },
+      "then": {
+        "properties": { "existingSecret": { "minLength": 1 } },
+        "required": ["existingSecret"]
+      }
+    },
     "extraEnv": { "type": "array" },
     "extraEnvFrom": { "type": "array" },
     "extraVolumes": { "type": "array" },
