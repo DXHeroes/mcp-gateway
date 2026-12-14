@@ -11,12 +11,11 @@ build and migration details behind it, and reports it on the authenticated
 
 ## 1.8.0 — `{ fromEnv }` reads only listed variables; config plan, apply and `manage` keys need an owner or an admin; the gateway endpoint serves each person their own default profile
 
+This release includes security fixes. Upgrade as soon as possible.
+
 **Action required for every Enterprise Edition deployment that applies declarative configuration
 documents** (`POST /api/config/plan` and `/apply`) **or whose members use management API keys.**
 Community Edition has neither feature and needs no action.
-
-This release fixes a security issue in Enterprise Edition. Upgrade every Enterprise Edition
-deployment as soon as possible.
 
 **Action required for every deployment whose members use the gateway endpoint**
 (`/api/mcp/gateway` or `/api/mcp/<workspace-slug>/gateway`), in both editions: see
@@ -102,18 +101,12 @@ environment: Helm `extraEnv`, or the `.env` of a compose installation.
 CONFIG_FROM_ENV_ALLOWLIST=CRM_API_KEY,ISSUE_TRACKER_TOKEN
 ```
 
-A variable of the gateway itself can never be listed: any `GATEWAY_*`, `AUTH_*`, `BETTER_AUTH_*`,
-`OTEL_*`, `ADFS_*`, `MCP_*` or `PG*` name and every other name in
-[environment variables](./environment-variables.md). On the list it refuses the boot and names the
-entry to remove:
+The list cannot name a variable of the gateway itself
+([environment variables](./environment-variables.md)). Such an entry stops the gateway from
+starting, and the error names the entry to remove.
 
-```
-CONFIG_FROM_ENV_ALLOWLIST lists DATABASE_URL, a variable of the gateway itself; remove it.
-```
-
-A document that read such a variable needs the secret in the connection instead: `{ value }` injected
-by the pipeline, or the secret entered once in the connection form and `{ configured: true }` in the
-document.
+For a secret you cannot list, put it in the connection: `{ value }` injected by the pipeline, or the
+secret entered once in the connection form and `{ configured: true }` in the document.
 
 **With `WORKSPACE_MODE=multi` `{ fromEnv }` is off**, because one environment serves every
 workspace: a non-empty list refuses the boot, and a document with `{ fromEnv }` gets 400. Replace each
@@ -123,7 +116,7 @@ one with `{ value }` or `{ configured: true }`
 ### Plan, apply and `manage` keys need the owner or the admin role
 
 **If you do nothing,** a pipeline whose management key a member created gets 403 from plan and
-apply, and so does a member's session and a key whose creator has since been demoted from admin:
+apply, and so does any session or key of a person who is not an owner or an admin:
 
 ```
 Only an owner or an admin can plan or apply a configuration document; ask one of them.
