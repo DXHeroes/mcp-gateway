@@ -219,6 +219,16 @@ From 1.8.0 the owner, admin and member roles can create REST API (OpenAPI) conne
 only the owner could. This needs no action. To keep connections away from internal hosts, set
 `MCP_ALLOW_PRIVATE_NETWORK_TARGETS=false` (it applies to all connection types). See [Outbound network policy](./security-model.md#5-outbound-network-policy-ssrf).
 
+### SIEM export: only a real collector reply counts as delivered (informational, Enterprise Edition)
+
+Before 1.8.0, the SIEM export counted any HTTP `2xx` answer as delivered. Now only a reply from an
+OpenTelemetry collector or a Splunk HTTP Event Collector counts. No action is needed.
+
+If the export card shows an error after the upgrade, check the export address. Something else
+answers there, and your SIEM did not get those records. Once the address is fixed, recent records
+are sent again. See
+[Configure the per-organization SIEM export](./logging-and-telemetry.md#2-configure-the-per-organization-siem-export-path-2).
+
 ## 1.5.0 — `toolPrefix` no longer accepts the underscore; the gateway reports itself as `mcp-gateway`
 
 Two changes need action. The tool prefix applies to every deployment whose declarative config or

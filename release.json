@@ -1,18 +1,18 @@
 {
   "edition": "ce",
   "channel": "beta",
-  "version": "v1.8.0-beta.106",
+  "version": "v1.8.0-beta.114",
   "image": "ghcr.io/dxheroes/mcp-gateway-ce",
   "mirrors": [
     "docker.io/dxheroes/mcp-gateway-ce"
   ],
-  "digest": "sha256:6ba6374e23981ca73983c145390a7845188791ebb49c3bc4a5fe3d59bb915a49",
+  "digest": "sha256:2813cab0247255fd0b329dbb0d8e08720d117dcdac84d888aceaa8339b934499",
   "seriesTags": [],
   "platforms": [
     "linux/amd64",
     "linux/arm64"
   ],
-  "sourceRevision": "9996204b788e0a1a603540c38929ae90a8c50fb8",
+  "sourceRevision": "f268b5ddf6982ec2453551f461a026da2ad88c39",
   "signingIdentity": "https://github.com/DXHeroes/mcp-gateway-core/.github/workflows/edition-images.yml@refs/heads/main",
   "termsVersion": "2026-09-18.1"
 }

@@ -228,6 +228,7 @@ secret:
     # AUTH_SECRET: ""
 
 # -- Arbitrary extra env vars / sources, escape hatch for per-customer needs.
+# An outbound HTTP proxy is set here: see "Outbound proxy" in docs/help/deployment/installation.md.
 extraEnv: []
   # - name: SOME_FLAG
   #   value: "true"

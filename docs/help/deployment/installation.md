@@ -32,3 +32,51 @@ For EE obtain the EE image and a signed license from DX Heroes. Set `GATEWAY_LIC
 CE to EE uses the same database and encryption key. Before updating an existing installation arrange an appropriate paid/trial license (unlimited agreements use a null seat limit). Before an EE to CE downgrade, back up and run the CE compatibility check on a restored copy. CE startup refuses incompatible configuration or history. No automatic data deletion or permission widening is performed.
 
 Multiple EE replicas require routing and database configuration appropriate to the deployed transport; legacy sessions are process-local. HA claims apply only to release images with published operational and load-test evidence.
+
+## Outbound proxy
+
+Some networks let the gateway reach the internet only through an HTTP proxy. In that case, give the gateway these settings:
+
+| Setting | Value |
+|---|---|
+| `NODE_USE_ENV_PROXY` | `1`. Without it, the gateway ignores the proxy settings below. |
+| `HTTPS_PROXY` and `HTTP_PROXY` | The proxy address, for example `http://proxy.example.com:3128`. Set both. The address can contain a password, so keep it secret. |
+| `NO_PROXY` | Hosts the gateway reaches directly, without the proxy. Separate them with commas, for example `localhost,127.0.0.1,.svc,.cluster.local,login.example.com`. Add your internal hosts, such as the sign-in server, internal MCP servers and your SIEM. Use host names. IP ranges don't work here. |
+| `CHECKPOINT_DISABLE` | `1`. This turns off a usage check that goes to the internet at every start. |
+
+The gateway also needs DNS that can find outside host names. Use `https://` addresses for outside services, because many proxies allow only port 443.
+
+**Kubernetes (Helm).** Put the proxy address in a Secret. Then add the settings to `extraEnv` in your values file:
+
+```yaml
+extraEnv:
+  - name: NODE_USE_ENV_PROXY
+    value: "1"
+  - name: HTTPS_PROXY
+    valueFrom: { secretKeyRef: { name: gateway-proxy, key: url } }
+  - name: HTTP_PROXY
+    valueFrom: { secretKeyRef: { name: gateway-proxy, key: url } }
+  - name: NO_PROXY
+    value: localhost,127.0.0.1,.svc,.cluster.local
+  - name: CHECKPOINT_DISABLE
+    value: "1"
+```
+
+If `networkPolicy.enabled` is on, also allow traffic to the proxy in `networkPolicy.egress.extraRules`.
+
+**Docker Compose.** Adding the settings to `.env` is not enough, because `compose.yaml` passes only its own list to the gateway. Create a file `compose.override.yaml` next to `compose.yaml`:
+
+```yaml
+services:
+  gateway:
+    environment:
+      NODE_USE_ENV_PROXY: "1"
+      HTTPS_PROXY: http://proxy.example.com:3128
+      HTTP_PROXY: http://proxy.example.com:3128
+      NO_PROXY: localhost,127.0.0.1
+      CHECKPOINT_DISABLE: "1"
+```
+
+Docker Compose reads this file by itself. If your `.env` sets `COMPOSE_FILE` (the installer does this when it sets up HTTPS), add `:compose.override.yaml` to the end of that value. Then run `docker compose up -d --wait`.
+
+**Check it.** Look at the gateway log after it starts. A warning that the proxy settings are ignored means `NODE_USE_ENV_PROXY=1` is missing.
