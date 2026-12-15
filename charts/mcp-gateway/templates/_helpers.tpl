@@ -52,6 +52,18 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
+Labels of the migration Job's pods. Deliberately NOT the selector labels: pods carrying those
+would be matched by the Deployment selector, the Service, the PDB and any required pod
+anti-affinity on them, so with one replica per node the Job could not schedule. The name is
+cut to 55 characters so "-migrate" always fits into the 63-character label value.
+*/}}
+{{- define "mcp-gateway.migrateSelectorLabels" -}}
+app.kubernetes.io/name: {{ printf "%s-migrate" (include "mcp-gateway.name" . | trunc 55 | trimSuffix "-") }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: migrate
+{{- end }}
+
+{{/*
 ServiceAccount name to use.
 */}}
 {{- define "mcp-gateway.serviceAccountName" -}}
@@ -107,5 +119,38 @@ Validate that route and ingress are not both enabled.
 {{- define "mcp-gateway.validateRouting" -}}
 {{- if and .Values.route.enabled .Values.ingress.enabled -}}
 {{- fail "route.enabled and ingress.enabled cannot both be true. Use Route (OpenShift) or Ingress (vanilla Kubernetes), not both." -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Env entries for outboundProxy, or nothing when it is off.
+*/}}
+{{- define "mcp-gateway.outboundProxyEnv" -}}
+{{- with .Values.outboundProxy -}}
+{{- if .enabled -}}
+{{- $owned := list "NODE_USE_ENV_PROXY" "HTTPS_PROXY" "HTTP_PROXY" "NO_PROXY" "CHECKPOINT_DISABLE" -}}
+{{- range $.Values.extraEnv -}}
+{{- if has (upper (toString .name)) $owned -}}
+{{- fail (printf "outboundProxy.enabled sets %s; remove it from extraEnv" .name) -}}
+{{- end -}}
+{{- end -}}
+{{- $noProxy := concat (list "localhost" "127.0.0.1" "::1" ".svc" ".cluster.local") (default (list) .noProxy) -}}
+- name: NODE_USE_ENV_PROXY
+  value: "1"
+- name: HTTPS_PROXY
+  valueFrom:
+    secretKeyRef:
+      name: {{ .existingSecret | quote }}
+      key: {{ .secretKey | quote }}
+- name: HTTP_PROXY
+  valueFrom:
+    secretKeyRef:
+      name: {{ .existingSecret | quote }}
+      key: {{ .secretKey | quote }}
+- name: NO_PROXY
+  value: {{ join "," $noProxy | quote }}
+- name: CHECKPOINT_DISABLE
+  value: "1"
+{{- end -}}
 {{- end -}}
 {{- end -}}

@@ -28,8 +28,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "mcp-gateway.selectorLabels" . | nindent 8 }}
-        app.kubernetes.io/component: migrate
+        {{- include "mcp-gateway.migrateSelectorLabels" . | nindent 8 }}
     spec:
       restartPolicy: Never
       {{- with .Values.imagePullSecrets }}
@@ -51,9 +50,7 @@ spec:
             {{- toYaml .Values.securityContext | nindent 12 }}
           workingDir: /app/apps/backend
           command: ["node", "dist/main.js", "--edition-migrate"]
-          # Migrations need only DB creds + GATEWAY_ENCRYPTION_KEY (from the
-          # Secret), so the ConfigMap is intentionally NOT referenced — one less
-          # resource that would have to exist during the pre-install hook phase.
+          # The hook runs before the app ConfigMap exists. Render migration inputs directly.
           {{- if or (include "mcp-gateway.usesSecret" .) .Values.extraEnvFrom }}
           envFrom:
             {{- if include "mcp-gateway.usesSecret" . }}
@@ -64,9 +61,18 @@ spec:
             {{- toYaml . | nindent 12 }}
             {{- end }}
           {{- end }}
-          {{- with .Values.extraEnv }}
+          {{- if or .Values.config.microsoftClientId .Values.outboundProxy.enabled .Values.extraEnv }}
           env:
+            {{- with .Values.config.microsoftClientId }}
+            - name: MICROSOFT_CLIENT_ID
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with include "mcp-gateway.outboundProxyEnv" . }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
@@ -75,6 +81,11 @@ spec:
               mountPath: {{ .Values.writableVolumes.home.mountPath }}
             - name: tmp
               mountPath: {{ .Values.writableVolumes.tmp.mountPath }}
+            # Same extra mounts as the app pods, e.g. the internal CA that the
+            # database certificate is signed with (NODE_EXTRA_CA_CERTS / SSL_CERT_FILE).
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
       volumes:
         - name: home
           emptyDir:
@@ -82,6 +93,9 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: {{ .Values.writableVolumes.tmp.sizeLimit }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

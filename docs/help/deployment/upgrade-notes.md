@@ -9,6 +9,219 @@ you are moving to. The gateway shows its own version on the last line of the sid
 build and migration details behind it, and reports it on the authenticated
 `GET /api/edition` and `GET /api/diagnostics` endpoints.
 
+## 1.8.0 — `{ fromEnv }` reads only listed variables; config plan, apply and `manage` keys need an owner or an admin; the gateway endpoint serves each person their own default profile
+
+This release includes security fixes. Upgrade as soon as possible.
+
+**Action required for every Enterprise Edition deployment that applies declarative configuration
+documents** (`POST /api/config/plan` and `/apply`) **or whose members use management API keys.**
+Community Edition has neither feature and needs no action.
+
+**Action required for every deployment whose members use the gateway endpoint**
+(`/api/mcp/gateway` or `/api/mcp/<workspace-slug>/gateway`), in both editions: see
+[The gateway endpoint serves each person their own default profile](#the-gateway-endpoint-serves-each-person-their-own-default-profile).
+
+**Action required only for Enterprise Edition Helm deployments whose own policies let the
+migration Job reach the database by the app's labels:** see
+[Helm chart: migration pods carry their own labels](#helm-chart-migration-pods-carry-their-own-labels).
+
+**Action required in both editions** if your `PUBLIC_URL` uses HTTP on a non-loopback host,
+your custom MCP clients hard-code `/api/auth/mcp/*` endpoints, or you use Microsoft sign-in.
+See [Sign-in and MCP client authorization in both editions](#sign-in-and-mcp-client-authorization-in-both-editions).
+
+### Sign-in and MCP client authorization in both editions
+
+MCP clients discover the new OAuth endpoints and ask for consent on first authorization.
+New grants require an HTTPS `PUBLIC_URL` or HTTP on a loopback host. An installation on
+plain HTTP at another host keeps serving the UI and existing credentials. Configure HTTPS
+before connecting or reauthorizing an MCP client there.
+Clients with an existing grant can keep using it through its original expiry.
+If `AUTH_REQUIRE_MFA` covers a password account, MCP access tokens (including pre-upgrade tokens),
+refreshes and consent are refused until the user completes enrollment. Unexpired grants then work again.
+Refreshing an existing grant keeps its original deadline. After expiry, reconnect the client once.
+Custom clients with hard-coded endpoints must read OAuth discovery metadata before starting a new authorization.
+The registered ADFS callback address stays valid.
+
+Before upgrading a deployment with Microsoft sign-in, back up the database and verify the
+migration on a copy. Better Auth now identifies Microsoft users by their directory object ID.
+Migration 008 verifies stored Microsoft ID tokens against the tenant signing keys and the
+configured `MICROSOFT_CLIENT_ID` before mapping an account. For Enterprise Helm upgrades,
+set `config.microsoftClientId` to the existing sign-in application's client ID. The migration
+Job needs outbound HTTPS (TCP 443) to `login.microsoftonline.com` to fetch the tenant signing
+keys. If egress is restricted, allow that traffic and the database connection in
+`networkPolicy.egress.migrateRules` or in the inherited `networkPolicy.egress.extraRules`. If it cannot verify a mapping, it rolls
+back and reports the affected account row. Pause Microsoft sign-in and linking, match that
+row to a trusted Entra directory export, update its account ID and retry the migration.
+Check that signing in reaches the same user and memberships. Email addresses alone do not
+establish this mapping.
+
+### Workspace integrators (Enterprise Edition managedUsers)
+
+Roll out the supporting backend to **every serving replica before issuing bound service keys**.
+Older binaries do not understand integrator bindings. Keep managed users in single-workspace
+mode. Existing unbound keys and users retain the isolated legacy namespace and existing
+operator catalog/return/write settings; the migration does not assign products or move
+credentials. Create each product under Workspace → Integrators, grant its presets and exact
+return URLs, then issue a key bound to it. Rotate only within the same binding.
+
+Before a production migration, take a fresh database backup and run the change against a copy
+of real data. Record workspace, server, profile, profile-assignment and credential counts before
+and after, then count again after deployment. Synthetic acceptance does not replace that gate.
+See [integrator operations](../users/integrators.md).
+
+### Synchronous integrator MCP calls use a 20-second execution budget
+
+Enterprise Edition product calls made with a service key now share one 20-second gateway
+execution budget across profile lookup, credential renewal, the provider operation and its one
+permitted replay. Previously an upstream call could use its longer remote-server timeout.
+Ordinary member MCP clients and the connector's `bounded_60m` policy retain their existing limits.
+Community Edition has no integrator service-key calls and needs no action.
+
+**If you do nothing,** a synchronous product call that exceeds this budget receives a JSON-RPC
+`-32603` timeout rather than continuing to wait. It is not a credential failure and should not
+prompt a reconnect. Check products that rely on long-running synchronous tools, and add a
+20-second cancellation signal around the complete client operation, including connection setup
+and network time. A timeout cannot prove whether a write took effect; check provider state before
+retrying a write. A refresh grant already sent before cancellation may finish storing a rotated
+token, but the cancelled call starts no subsequent tool or grant.
+
+### `{ fromEnv }` reads only the names in `CONFIG_FROM_ENV_ALLOWLIST`
+
+**If you do nothing,** every plan or apply of a document with `{ fromEnv }` fails with 400 and writes
+nothing. Connections already stored keep working; only the next plan or apply is refused:
+
+```
+Server "crm" apiKey: "CRM_API_KEY" is not in CONFIG_FROM_ENV_ALLOWLIST; ask the gateway operator to add it.
+```
+
+List the names your documents read (`grep -rn fromEnv` over them), comma-separated, in the gateway's
+environment: Helm `extraEnv`, or the `.env` of a compose installation.
+
+```bash
+CONFIG_FROM_ENV_ALLOWLIST=CRM_API_KEY,ISSUE_TRACKER_TOKEN
+```
+
+The list cannot name a variable of the gateway itself
+([environment variables](./environment-variables.md)). Such an entry stops the gateway from
+starting, and the error names the entry to remove.
+
+For a secret you cannot list, put it in the connection: `{ value }` injected by the pipeline, or the
+secret entered once in the connection form and `{ configured: true }` in the document.
+
+**With `WORKSPACE_MODE=multi` `{ fromEnv }` is off**, because one environment serves every
+workspace: a non-empty list refuses the boot, and a document with `{ fromEnv }` gets 400. Replace each
+one with `{ value }` or `{ configured: true }`
+([workspace modes](./workspace-modes.md#declarative-config-reads-no-environment-variables)).
+
+### Plan, apply and `manage` keys need the owner or the admin role
+
+**If you do nothing,** a pipeline whose management key a member created gets 403 from plan and
+apply, and so does any session or key of a person who is not an owner or an admin:
+
+```
+Only an owner or an admin can plan or apply a configuration document; ask one of them.
+```
+
+Have an owner or an admin create a new key for the pipeline and swap it in, or make the key's creator
+an admin. A member can no longer create a `manage` key (403): the **Generate management key** dialog
+offers a member Read-only only, and an API client that creates keys for a member must send
+`"scope": "read"`, because an omitted scope means `manage`. Existing `manage` keys of members keep
+working on every route except plan and apply.
+
+### The gateway endpoint serves each person their own default profile
+
+The default gateway profile used to be one setting for the whole instance: whoever nominated a
+profile changed what the gateway endpoint served everyone, and the nominated profile was shared
+with the whole workspace. Now the gateway endpoint is one address that serves **each person their
+own default profile**. Everyone chooses theirs under **Profiles → Gateway endpoint**, any role
+included; the choice shares nothing and changes nothing for anyone else. Until a person chooses,
+the endpoint serves their profile named `default`, else their oldest profile, and creates an empty
+`default` for someone who has no profile at all (not while an expired Enterprise license blocks
+configuration changes; such a person is refused until they own a profile). The old setting is no
+longer read.
+
+**If you do nothing,** no one has chosen a default yet, so the gateway endpoint serves every person
+their own `default` profile, else their oldest. That includes whoever nominated the old default:
+if they nominated a profile with another name, their own clients switch too. A member who relied on
+a profile someone else nominated gets their own `default` profile instead, which is often empty, so
+their client lists no tools. Have each person choose their own default, or share the team's
+profile with the workspace and point the clients at that profile's own address
+(`/api/mcp/<workspace-slug>/<profile-name>`).
+
+**People in several workspaces use the workspace address.** `/api/mcp/gateway` names no
+workspace, so it now serves only someone who belongs to exactly one; anyone in several gets an
+error that points to `/api/mcp/<workspace-slug>/gateway`, the address the Dashboard shows. A
+single-workspace deployment (`WORKSPACE_MODE=single`, the default) is not affected. In a
+multi-workspace deployment, move every client of such a person to the workspace address.
+
+**The gateway endpoint serves only the caller's own profile.** A profile shared with the caller is
+never served there, only at its own address.
+
+**Workspace shares made by earlier nominations stay.** Earlier releases shared the nominated
+profile with the whole workspace when it was nominated, and once on the upgrade that introduced the
+share. This release shares nothing, on upgrade either. Existing shares are not removed: the profile
+stays reachable at its own address for every member. Its owner reviews them in the profile's
+**Share** dialog and removes any that were not meant.
+
+**External identity-provider tokens (Enterprise Edition) are refused on the gateway endpoint**
+with a 404, because such a caller has no profile of its own. Move every such caller to the address
+of the profile it uses, `/api/mcp/<workspace-slug>/<profile-name>`, before you upgrade.
+`MCP_EXTERNAL_JWT_ORG_SLUG` no longer chooses a workspace for the gateway endpoint; it still names
+the workspace whose owners and admins administer external identities.
+
+**Profile API keys (Enterprise Edition) on the gateway endpoint** now work only when the key's
+profile is the one the endpoint serves its creator: their chosen default, else their profile named
+`default`, else their oldest. Any other key is refused there (HTTP 401 on the `/info` route, a JSON-RPC error on MCP requests), including a key on a profile
+someone else shared with its creator; before, a key on the nominated profile worked for everyone.
+Have the creator choose that profile as their default, or point the client at the profile's own
+address, `/api/mcp/<workspace-slug>/<profile-name>`, where the key keeps working.
+
+**API and declarative configuration.** `GET /api/settings/default-gateway-profile` needs an active
+workspace and answers the caller's own default (`profileName` is `null` when they own no profile
+there). `PUT` chooses the caller's own default. `GET /api/settings` no longer lists
+`default_gateway_profile`. In a configuration document, `settings.defaultGatewayProfile` sets the
+applying user's own default, and export writes it only when that user chose one.
+
+### Helm chart: migration pods carry their own labels
+
+**Action required only for Enterprise Edition Helm deployments whose own policies let the
+migration Job reach the database by the app's labels.**
+
+The migration pods now carry these labels:
+
+- `app.kubernetes.io/name: <name>-migrate` (for example `mcp-gateway-migrate`)
+- `app.kubernetes.io/instance: <release>`
+- `app.kubernetes.io/component: migrate`
+
+Before you upgrade, add them to every policy of yours that lets the migration reach the database.
+Otherwise `helm upgrade` fails. If a required anti-affinity rule of yours matches only
+`app.kubernetes.io/instance`, add `app.kubernetes.io/name` to it, or the migration pod cannot
+schedule on nodes that run the gateway.
+
+With `networkPolicy.enabled: true` you need to do nothing. The chart gives the migration pods
+their own NetworkPolicy: DNS plus `networkPolicy.egress.migrateRules`, or
+`networkPolicy.egress.extraRules` while `migrateRules` is empty. The first migration attempt can
+fail while the policy takes effect; Kubernetes retries it.
+
+A failed migration Job stays for its logs. After `helm uninstall`, delete it with
+`kubectl delete job <fullname>-migrate`.
+
+### REST API (OpenAPI) connections are open to every member (informational)
+
+From 1.8.0 the owner, admin and member roles can create REST API (OpenAPI) connections; before,
+only the owner could. This needs no action. To keep connections away from internal hosts, set
+`MCP_ALLOW_PRIVATE_NETWORK_TARGETS=false` (it applies to all connection types). See [Outbound network policy](./security-model.md#5-outbound-network-policy-ssrf).
+
+### SIEM export: only a real collector reply counts as delivered (informational, Enterprise Edition)
+
+Before 1.8.0, the SIEM export counted any HTTP `2xx` answer as delivered. Now only a reply from an
+OpenTelemetry collector or a Splunk HTTP Event Collector counts. No action is needed.
+
+If the export card shows an error after the upgrade, check the export address. Something else
+answers there, and your SIEM did not get those records. Once the address is fixed, recent records
+are sent again. See
+[Configure the per-organization SIEM export](./logging-and-telemetry.md#2-configure-the-per-organization-siem-export-path-2).
+
 ## 1.5.0 — `toolPrefix` no longer accepts the underscore; the gateway reports itself as `mcp-gateway`
 
 Two changes need action. The tool prefix applies to every deployment whose declarative config or
@@ -194,11 +407,16 @@ no image name. 1.0.0 is the same product as 0.7.x with a promise attached.
 From this release on, every release that needs an operator action has its own section in this
 file, and no release changes a deployment silently. That is the promise the version number
 carries — read it as "nothing changes without being written down here", not as "a minor is
-always safe to take unread". **1.2.0 and 1.5.0 above are minors that need an action**: 1.2.0
+always safe to take unread". **1.2.0, 1.5.0 and 1.8.0 above are minors that need an action**: 1.2.0
 defaults `WORKSPACE_MODE` to `single`, and a deployment that never set the mode refuses to start
 until it sets one; 1.5.0 renames every stored tool prefix that contains `_`, and with it every tool
 that server exposes, and changes the name the gateway reports to telemetry, upstream servers,
-PostgreSQL, OAuth providers and its own MCP clients. Before 1.0.0 the same was true of 0.3.0, 0.4.0, 0.6.0 and 0.7.0.
+PostgreSQL, OAuth providers and its own MCP clients; 1.8.0 refuses a `{ fromEnv }` name the operator
+has not listed, lets only owners and admins plan, apply or create `manage` keys, serves each
+person their own default profile on the gateway endpoint, and gives the Helm migration pods labels
+of their own. New MCP grants require HTTPS outside loopback, custom MCP OAuth clients must
+discover endpoints, and Microsoft sign-in accounts need a verified directory mapping.
+Before 1.0.0 the same was true of 0.3.0, 0.4.0, 0.6.0 and 0.7.0.
 
 That is what makes the moving tags safe to pin:
 

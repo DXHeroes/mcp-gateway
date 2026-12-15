@@ -1,5 +1,9 @@
 # Slack
 
+The separately deployed internal Slack Web API bridge has its own
+[OAuth connector setup](./oauth-connectors.md#slack-internal-bridge), scope set and
+distribution gate. The community preset below connects to Slack's official server.
+
 There are two ways to connect Slack. Pick one before you start.
 
 | | **A. Community preset** | **B. REST API (OpenAPI)** |
@@ -11,8 +15,8 @@ There are two ways to connect Slack. Pick one before you start.
 
 Most setups want **A**. Pick **B** only if you need Slack messages to come from a bot rather than
 from a person, because [Slack's MCP server](https://docs.slack.dev/ai/slack-mcp-server/) only
-works with personal accounts. In CE you can save one REST/OpenAPI connection, and only an
-workspace owner can create it.
+works with personal accounts. In CE you can save one REST/OpenAPI connection; the owner, admin
+and member roles can create it.
 
 ---
 
@@ -23,18 +27,21 @@ Everyone connects their own Slack account, and the AI sees exactly what they see
 **You need:** the owner or admin role in the gateway, and someone who can create a Slack app and
 get it approved for your workspace.
 
+Slack's official MCP server accepts internal apps for their own workspace and apps published
+in the Slack Marketplace. It does not accept unlisted external apps.
+
 ### 1. Create the Slack app
 
 Go to [api.slack.com/apps](https://api.slack.com/apps)
 ([Slack's own guide](https://docs.slack.dev/quickstart)):
 
 1. **Create New App** → **From scratch**. Give it a name and pick your workspace.
-2. Open **Agents & AI Apps** and turn on **Model Context Protocol**.
+2. Turn on **Model Context Protocol**. Under **App Manifest**, set
+   `settings.is_mcp_enabled: true` and save.
 3. Open **OAuth & Permissions**, turn on **PKCE**, and under **Redirect URLs** add
    `https://<your-gateway-host>/api/oauth/callback`. Copy it exactly, with no trailing slash.
-4. On the same page, add any one scope under **Bot Token Scopes**. Slack only shows the approval
-   screen for apps that have a bot, so without this the login page comes up empty. Nothing else
-   uses it.
+4. The preset uses Slack's user-only OAuth endpoints, `/oauth/v2_user/authorize` and
+   `/api/oauth.v2.user.access`. This flow does not require a bot scope or bot token.
 
 ### 2. Add the user token scopes
 
@@ -75,7 +82,7 @@ Everyone now connects their own Slack account under **My connections**. See
 Talks to the [Slack Web API](https://docs.slack.dev/apis/web-api/) directly, as one bot for the
 whole workspace. This route is for developers: you supply the API description yourself.
 
-**You need:** the workspace owner role in the gateway, and an OpenAPI 3.x document describing
+**You need:** the owner, admin or member role in the gateway, and an OpenAPI 3.x document describing
 the Slack methods you want to use. Slack's published
 [`slack-api-specs`](https://github.com/slackapi/slack-api-specs) is archived and uses an older
 format, so write a small document covering only the methods you need. The names and descriptions
@@ -136,7 +143,7 @@ Header: Authorization: Bearer mcp_api_…
 | --- | --- | --- |
 | A | `bad_redirect_uri` | The redirect URL in Slack does not exactly match `https://<gateway>/api/oauth/callback`. |
 | A | `invalid_scope` | One of the user token scopes is missing. |
-| A | The Slack approval page is blank | The app has no bot scope. See step 1. |
+| A | No tools after connecting | Check `settings.is_mcp_enabled` and the user scopes required by each tool in Slack's MCP guide. |
 | A | Slack says it is waiting for approval | Normal if your workspace restricts apps. An admin approves it once. |
 | A | A bot token is rejected by the preset | Expected. The preset only takes personal accounts; use route B. |
 | B | `not_authed` or `invalid_auth` | The header is missing or malformed. It has to be `Authorization: Bearer xoxb-…`. |
