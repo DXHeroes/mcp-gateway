@@ -134,6 +134,7 @@
         "googleClientId": { "type": "string" },
         "microsoftClientId": { "type": "string" },
         "microsoftTenantId": { "type": "string" },
+        "gatewayApiScope": { "type": "string" },
         "adfsIssuer": { "type": "string" },
         "adfsClientId": { "type": "string" },
         "adfsDiscoveryUrl": { "type": "string" },

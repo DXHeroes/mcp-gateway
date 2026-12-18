@@ -156,6 +156,7 @@ config:
   googleClientId: ""
   microsoftClientId: ""
   microsoftTenantId: ""
+  gatewayApiScope: "" # e.g. api://<client-id>/access_as_user; enables on-behalf-of upstream auth (EE only)
   # On-prem ADFS login (docs/deployment/adfs-login.md); ADFS_CLIENT_SECRET goes in the Secret.
   adfsIssuer: "" # e.g. https://fs.example.com/adfs
   adfsClientId: ""

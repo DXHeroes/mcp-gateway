@@ -64,6 +64,9 @@ data:
   {{- with .Values.config.microsoftTenantId }}
   MICROSOFT_TENANT_ID: {{ . | quote }}
   {{- end }}
+  {{- with .Values.config.gatewayApiScope }}
+  AUTH_GATEWAY_API_SCOPE: {{ . | quote }}
+  {{- end }}
   {{- with .Values.config.adfsIssuer }}
   ADFS_ISSUER: {{ . | quote }}
   {{- end }}
