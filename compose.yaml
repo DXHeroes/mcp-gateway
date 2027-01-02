@@ -6,7 +6,7 @@ services:
     # Override with GATEWAY_IMAGE, e.g. ghcr.io/dxheroes/mcp-gateway-ce:<tag> or an image@sha256:… digest.
     # Coolify stores the default below as the variable's value once; update the image there by
     # changing GATEWAY_IMAGE.
-    image: ${GATEWAY_IMAGE:-docker.io/dxheroes/mcp-gateway-ce:v1.9.0-beta.19}
+    image: ${GATEWAY_IMAGE:-docker.io/dxheroes/mcp-gateway-ce:v1.9.0-beta.20}
     restart: unless-stopped
     # Allow up to 20 seconds to finish accepted calls, write the audit and shut down.
     stop_grace_period: 30s
