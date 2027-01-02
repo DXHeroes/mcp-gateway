@@ -1,6 +1,6 @@
 # DXH Gateway
 
-> **Beta branch.** These materials install `v1.9.0-beta.16`, a pre-release build of the
+> **Beta branch.** These materials install `v1.9.0-beta.17`, a pre-release build of the
 > next version from the development branch, for trying a change before it is released. It is
 > not a supported release. For production, use the
 > [`main` branch](https://github.com/DXHeroes/mcp-gateway) and its release tags.
@@ -87,8 +87,8 @@ docker run -d --name mcp-gateway-db --network mcp-gateway --restart unless-stopp
   -v mcp-gateway-db:/var/lib/postgresql/data \
   postgres:17-alpine
 docker run -d --name mcp-gateway --network mcp-gateway --restart unless-stopped \
-  --env-file gateway.env -p 127.0.0.1:3001:3001 \
-  dxheroes/mcp-gateway-ce:v1.9.0-beta.16
+  --stop-timeout 30 --env-file gateway.env -p 127.0.0.1:3001:3001 \
+  dxheroes/mcp-gateway-ce:v1.9.0-beta.17
 ```
 
 The gateway waits for the database and applies migrations itself, so a `connection refused` line
@@ -107,7 +107,7 @@ breaking change — those bump the major. Before 1.0.0 a minor may break compati
 exists. Pin a release or a digest for a deployment that never changes under you; pin a line when
 you want the updates automatically.
 
-To use GHCR, add `GATEWAY_IMAGE=ghcr.io/dxheroes/mcp-gateway-ce:v1.9.0-beta.16` to `.env` (Compose) or
+To use GHCR, add `GATEWAY_IMAGE=ghcr.io/dxheroes/mcp-gateway-ce:v1.9.0-beta.17` to `.env` (Compose) or
 use that name in the `docker run` command.
 
 The repositories also carry `vX.Y.Z-beta.N` builds and a moving `beta` tag from the development
@@ -145,10 +145,11 @@ for profiles, tool permissions and approvals.
 - **Update (Compose):** download `compose.yaml` again and run `docker compose up -d --wait`, or
   run the installer again if it made the installation. The new image migrates the database on
   start. Back up the database before you update.
-- **Update (`docker run`):** `docker rm -f mcp-gateway`, then run the gateway command again with the
-  new tag.
-- **Stop:** `docker compose down`, or `docker stop mcp-gateway mcp-gateway-db`. Data stays in the
-  volume.
+- **Update (`docker run`):** back up the database, run `docker stop -t 30 mcp-gateway`, then
+  `docker rm mcp-gateway`. Run the gateway command again with the new tag.
+- **Stop:** `docker compose down`. With `docker run`, stop the gateway first
+  (`docker stop -t 30 mcp-gateway`) so it can finish pending calls and write their audit records.
+  Then run `docker stop mcp-gateway-db`. Data stays in the volume.
 - **Remove everything, including data:** `docker compose down -v`, or remove both containers, the
   `mcp-gateway-db` volume and the `mcp-gateway` network.
 

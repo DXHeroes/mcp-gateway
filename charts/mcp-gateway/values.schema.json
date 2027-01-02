@@ -126,10 +126,14 @@
           "minimum": 1,
           "pattern": "^([1-9][0-9]*)?$"
         },
+        "mcpSessionRecoveryEnabled": { "type": "string", "enum": ["", "true", "false"] },
         "workspaceMode": { "type": "string", "enum": ["", "single", "multi"] },
         "workspaceConsolidateKeepId": { "type": "string" },
         "workspaceConsolidateKeepSlug": { "type": "string" },
-        "workspaceConsolidateConfirm": { "type": "string", "enum": ["", "DELETE_OTHER_WORKSPACES"] },
+        "workspaceConsolidateConfirm": {
+          "type": "string",
+          "enum": ["", "DELETE_OTHER_WORKSPACES"]
+        },
         "tenancyMode": { "type": "string", "enum": ["", "multi_tenant", "single_tenant"] },
         "googleClientId": { "type": "string" },
         "microsoftClientId": { "type": "string" },

@@ -8,6 +8,17 @@ Upstream API keys and OAuth are available in CE. They authenticate the gateway t
 
 Renew or revoke credentials when needed. Credential recovery remains available after an EE license's grace period ends.
 
+## Refresh the tool set
+
+On a remote per-user connection, the discovery identity records the list of tools
+available to other members. Each member can use only the tools their own account
+can access on that list, subject to the connection and profile permissions.
+
+If you see **Discovery identity updated, refresh failed**, you now hold the role.
+The gateway could not confirm the new list. Check the message, then choose
+**Refresh tool set**. If the connection changed, reload the page and check who
+holds the role before trying again.
+
 ## Connecting a Catalog offer of your workspace
 
 An offer your workspace prepared in the Catalog (such as Google Tasks) creates your own

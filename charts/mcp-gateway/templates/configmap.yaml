@@ -31,6 +31,9 @@ data:
   {{- with .Values.config.databasePoolSize }}
   DATABASE_POOL_SIZE: {{ . | quote }}
   {{- end }}
+  {{- with .Values.config.mcpSessionRecoveryEnabled }}
+  MCP_SESSION_RECOVERY_ENABLED: {{ . | quote }}
+  {{- end }}
   {{- with .Values.config.authEmailPassword }}
   AUTH_EMAIL_PASSWORD: {{ . | quote }}
   {{- end }}

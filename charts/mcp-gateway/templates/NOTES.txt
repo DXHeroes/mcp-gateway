@@ -19,8 +19,17 @@
 
 2. Verify health
    kubectl (or oc) -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }}
-   Liveness:  GET /api/health        (DB-independent, always 200 when up)
-   Readiness: GET /api/health/ready   (503 while the database is unreachable, while an EE replica takes its edition lock again, or while the served UI build is missing/broken)
+   Liveness:  GET /api/health        (does not query PostgreSQL)
+   Readiness: GET /api/health/ready
+   Readiness returns 503 if the database or UI check fails.
+{{- if eq .Values.edition "ee" }}
+   If a 503 reports editionLock or legacyOwnership as "reconnecting", wait for
+   the replica to reconnect to PostgreSQL. Liveness stays up during recovery.
+{{- end }}
+{{- if gt (int .Values.preStopDrainSeconds) 0 }}
+   During preStop, liveness stays at 200 and readiness returns 503.
+{{- end }}
+   After SIGTERM, both probes return an empty 503 until the server closes.
 
 3. Secrets
 {{- if .Values.secret.existingSecret }}
@@ -57,6 +66,23 @@
      namespace. Set it to the router/ingress namespace for a tighter posture, e.g.:
        networkPolicy.ingressNamespaceSelector.matchLabels."kubernetes.io/metadata.name"=openshift-ingress
 {{- end }}
+{{- end }}
+{{- $probe := .Values.readinessProbe | default dict }}
+{{- $detect := mul (int ($probe.periodSeconds | default 10)) (int ($probe.failureThreshold | default 3)) }}
+{{- $drain := int .Values.preStopDrainSeconds }}
+{{- if and (gt $drain 0) (le $drain (int $detect)) }}
+
+WARNING: preStopDrainSeconds ({{ $drain }}) is not longer than the readiness probe needs
+   to notice a stopping pod ({{ $detect }} s = periodSeconds x failureThreshold). A router with
+   sticky sessions can send clients to the pod until it stops. Set
+   readinessProbe.periodSeconds: 2 with preStopDrainSeconds: 15.
+{{- end }}
+{{- $shutdown := add $drain 20 | int }}
+{{- if le (int .Values.terminationGracePeriodSeconds) $shutdown }}
+
+WARNING: terminationGracePeriodSeconds ({{ .Values.terminationGracePeriodSeconds }}) leaves no reserve.
+   Allow more than {{ $shutdown }} s ({{ $drain }} s for preStop plus up to 20 s for shutdown).
+   Kubernetes can otherwise kill the pod while calls or audit writes are still in progress.
 {{- end }}
 {{- with .Values.config.externalJwt }}
 {{- if .subjectClaim }}

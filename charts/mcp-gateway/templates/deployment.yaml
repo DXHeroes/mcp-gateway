@@ -64,8 +64,8 @@ spec:
             {{- toYaml .Values.securityContext | nindent 12 }}
           {{- if and .Values.migrations.runAsHook (eq .Values.edition "ee") }}
           # Migrations run in a pre-install/pre-upgrade hook Job, so the app pod
-          # bypasses the migrating entrypoint and starts node directly.
-          command: ["node", "dist/main.js"]
+          # bypasses the migrating entrypoint and starts Bun directly.
+          command: ["bun", "dist/main.js"]
           workingDir: /app/apps/backend
           {{- end }}
           ports:
@@ -104,12 +104,12 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           {{- if gt (int .Values.preStopDrainSeconds) 0 }}
-          # Keep serving while the router/Service drops the terminating pod, so
-          # in-flight requests do not end in 502. Counts against the grace period.
+          # SIGUSR2 makes the pod not ready while it keeps serving, so the router moves
+          # its clients (sticky ones too) before SIGTERM. Counts against the grace period.
           lifecycle:
             preStop:
               exec:
-                command: ["sleep", "{{ int .Values.preStopDrainSeconds }}"]
+                command: ["sh", "-c", "kill -USR2 1; sleep {{ int .Values.preStopDrainSeconds }}"]
           {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}

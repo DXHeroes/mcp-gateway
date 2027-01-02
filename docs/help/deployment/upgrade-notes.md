@@ -9,6 +9,69 @@ you are moving to. The gateway shows its own version on the last line of the sid
 build and migration details behind it, and reports it on the authenticated
 `GET /api/edition` and `GET /api/diagnostics` endpoints.
 
+## 1.9.0 — the gateway runs on Bun
+
+Both editions now serve requests with Bun 1.4.5 instead of Node.js. The migration step still runs
+on Node.js. The runtime change requires no new configuration. To verify the running version of Bun,
+open **About this gateway** in the sidebar or check `bunVersion` in the authenticated response to
+`GET /api/diagnostics?include=runtime`. On Bun, `nodeVersion` reports its Node.js compatibility
+version. The Node.js binary that runs migrations has its own version.
+
+**Back up the database before you upgrade.** The migrations add tables and columns and encrypt
+previously unencrypted Google, Microsoft and ADFS sign-in tokens with `GATEWAY_ENCRYPTION_KEY`.
+Keep that value unchanged. You need the backup to roll back to 1.8.0.
+
+**Check Activity writes in both editions.** The gateway now requires confirmation that
+PostgreSQL saved the initial Activity record before it runs a tool. If the client receives
+`-32603` with `Tool call refused: could not record activity`, restore database writes before
+retrying. A failure to save the result leaves the tool's response unchanged. Check the
+outcome of a write at the destination before repeating it.
+
+**Reload open tabs after the rollout.** If the web app runs 1.8.0 and the API runs 1.9.0, or
+vice versa, the page can show “License status could not be refreshed” and hide
+**About this gateway**. Once all replicas run the same version, reload the page. If the warning
+persists, check that your proxy or CDN serves the web app and API from the same release.
+
+**Check how you stop the gateway.** After `SIGTERM` the gateway allows up to 13.5 seconds
+for calls already in progress and up to 20 seconds in total for shutdown. A shorter container
+timeout can interrupt a call before its audit record is complete. Use the updated Compose
+file or set `stop_grace_period: 30s` on the gateway service. With `docker run`, use
+`--stop-timeout 30`. Stop the gateway before PostgreSQL.
+
+**Check these settings if you use them:**
+
+- **PostgreSQL read replicas.** Route all gateway queries to the writable primary.
+  EE rejects profile API keys on read-only connections. If your database supports
+  failover, require synchronous replication, isolate the old primary and verify that
+  the replacement has applied every acknowledged commit before routing requests to it.
+- **`HTTPS_PROXY` or `HTTP_PROXY` without `NODE_USE_ENV_PROXY=1`.** Before, the gateway ignored such
+  a proxy. Now most outbound calls go through it. Set `NODE_USE_ENV_PROXY=1` to include
+  OpenTelemetry export in EE and HTTP requests during migrations. List exceptions in `NO_PROXY`. Remove the
+  proxy variables if you want all traffic to go directly to its destination.
+- **Node.js flags in `NODE_OPTIONS`**, such as `--max-old-space-size`. They no longer affect the
+  running gateway. Limit its memory on the container.
+- **A custom command that starts the gateway with `node dist/main.js`.** Remove it, or start
+  `bun dist/main.js`.
+- **`preStopDrainSeconds` above 0 in the Helm chart.** A stopping pod now also fails its readiness
+  probe while it keeps serving, which routers with sticky sessions need. Use the chart and the image
+  of the same version: an older image stops as soon as it gets this signal. For a rollout that
+  replaces one pod at a time, use `readinessProbe.periodSeconds: 2`, `readinessProbe.failureThreshold: 3`,
+  `preStopDrainSeconds: 15` and `terminationGracePeriodSeconds: 45`.
+
+**EE deployments with legacy MCP clients:** The migration adds `legacy_mcp_sessions`.
+Recovery stays off until you set `MCP_SESSION_RECOVERY_ENABLED=true` on all replicas.
+Allow one additional PostgreSQL connection per replica for recovery, on top of the query pool
+and the edition lock.
+Existing in-memory sessions cannot transfer during the upgrade. Clients must initialize
+again if they receive `404`. Check the outcome of an interrupted write before retrying it.
+Keep sticky routing so cancellations and replies reach the replica running the call.
+
+### Rolling back to 1.8.0
+
+Restore the pre-upgrade database backup together with the old image. Version 1.8.0 cannot read
+the encrypted sign-in tokens and would skip workspace role updates based on Microsoft or ADFS
+groups. Verify sign-in and group-to-role mappings after the restore.
+
 ## 1.8.0 — `{ fromEnv }` reads only listed variables; config plan, apply and `manage` keys need an owner or an admin; the gateway endpoint serves each person their own default profile
 
 This release includes security fixes. Upgrade as soon as possible.

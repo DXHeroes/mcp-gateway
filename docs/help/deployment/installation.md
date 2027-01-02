@@ -19,10 +19,11 @@ and `GATEWAY_ENCRYPTION_KEY` as independent secrets with at least 32 random byte
 `PUBLIC_URL`, and pin `GATEWAY_IMAGE` to the verified digest, for example
 `docker.io/dxheroes/mcp-gateway-ce@sha256:…` or `ghcr.io/dxheroes/mcp-gateway-ce@sha256:…`.
 
-Run `docker compose config`, `docker compose pull`, then `docker compose up -d --wait`. The image
+Run `docker compose config --quiet`, `docker compose pull`, then `docker compose up -d --wait`. The image
 applies database migrations before starting. Open the public URL, register the first owner, then set
-`AUTH_SIGNUP_MODE=invite_only` and restart. Keep the encryption key and database backups together in
-protected storage. Follow your infrastructure's TLS and backup procedures. The supplied Compose
+`AUTH_SIGNUP_MODE=invite_only` in `.env` and run `docker compose up -d --wait` again to apply it.
+Keep the encryption key and database backups in protected storage. Follow your
+infrastructure's TLS and backup procedures. The supplied Compose
 binding is loopback-only; use a TLS reverse proxy for network access.
 
 For Kubernetes use the supplied Helm chart. Set `edition=ce`, `replicaCount=1`, an existing Secret with database URL and both secrets, `config.ceTermsAccepted`, and your image digest. CE uses `Recreate` so upgrades stop the previous pod before starting its replacement. A database session lock also refuses a second active process; CE upgrades can have downtime.
@@ -31,7 +32,30 @@ For EE obtain the EE image and a signed license from DX Heroes. Set `GATEWAY_LIC
 
 CE to EE uses the same database and encryption key. Before updating an existing installation arrange an appropriate paid/trial license (unlimited agreements use a null seat limit). Before an EE to CE downgrade, back up and run the CE compatibility check on a restored copy. CE startup refuses incompatible configuration or history. No automatic data deletion or permission widening is performed.
 
-Multiple EE replicas require routing and database configuration appropriate to the deployed transport; legacy sessions are process-local. HA claims apply only to release images with published operational and load-test evidence.
+Allow time for the gateway to finish calls and write audit records before stopping PostgreSQL.
+The supplied Compose file allows 30 seconds for shutdown. If you maintain your own file, set
+`stop_grace_period: 30s` on the gateway service.
+
+CE keeps legacy MCP sessions in memory. EE does the same by default. With multiple EE replicas,
+use sticky routing for legacy clients. Set `MCP_SESSION_RECOVERY_ENABLED=true` on all EE replicas
+to let another replica restore an unexpired session. The client must use the same endpoint
+and credential. Check the outcome of an interrupted write before retrying it. Recovery never
+replays calls. HA claims apply only to release images with published operational and load-test
+evidence.
+
+Point `DATABASE_URL` at the writable PostgreSQL primary for both reads and writes. Use a
+direct connection or a pooler in session mode. For failover, use synchronous replication,
+isolate the old primary and verify that the replacement has applied every acknowledged
+commit before you switch traffic.
+
+Both editions save an Activity record before running a tool. If the client reports
+`Tool call refused: could not record activity`, check PostgreSQL write access and disk
+space. The tool did not run. If a call returned a result but the record still says
+`pending`, check the destination before repeating a write.
+
+For each running gateway, allow `DATABASE_POOL_SIZE` PostgreSQL connections (default 10) plus
+one for the edition lock. EE session recovery uses one more per replica. Include overlapping
+replicas during upgrades and leave room for migrations and other database clients.
 
 ## Outbound proxy
 
@@ -39,7 +63,7 @@ Some networks let the gateway reach the internet only through an HTTP proxy. In 
 
 | Setting | Value |
 |---|---|
-| `NODE_USE_ENV_PROXY` | `1`. Without it, the gateway ignores the proxy settings below. |
+| `NODE_USE_ENV_PROXY` | Set to `1` for HTTP requests during migrations and for OpenTelemetry export in EE. Bun's `fetch` already uses the configured proxy. |
 | `HTTPS_PROXY` and `HTTP_PROXY` | The proxy address, for example `http://proxy.example.com:3128`. Set both. The address can contain a password, so keep it secret. |
 | `NO_PROXY` | Hosts the gateway reaches directly, without the proxy. Separate them with commas, for example `localhost,127.0.0.1,.svc,.cluster.local,login.example.com`. Add your internal hosts, such as the sign-in server, internal MCP servers and your SIEM. Use host names. IP ranges don't work here. |
 | `CHECKPOINT_DISABLE` | `1`. This turns off a usage check that goes to the internet at every start. |
@@ -76,4 +100,5 @@ services:
 
 Docker Compose reads this file by itself. If your `.env` sets `COMPOSE_FILE` (the installer does this when it sets up HTTPS), add `:compose.override.yaml` to the end of that value. Then run `docker compose up -d --wait`.
 
-**Check it.** Look at the gateway log after it starts. A warning that the proxy settings are ignored means `NODE_USE_ENV_PROXY=1` is missing.
+**Check it.** If the gateway warns at startup that some calls skip the proxy, check that
+`NODE_USE_ENV_PROXY` is set to `1` in the running container.

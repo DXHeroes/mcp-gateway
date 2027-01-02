@@ -75,8 +75,10 @@ helm install mcp charts/mcp-gateway \
 | `networkPolicy.egress.migrateRules` | `[]` | Egress of the migration pods besides DNS; empty = `networkPolicy.egress.extraRules` |
 | `outboundProxy.*` | `enabled: false` | Outbound HTTP proxy for app and migration pods: proxy URL from `existingSecret` (key `secretKey`, default `url`), extra `noProxy` hosts |
 | `strategy` | `{}` | EE only: Deployment `spec.strategy`; empty = Kubernetes default `RollingUpdate`. `maxSurge: 0`, `maxUnavailable: 1` needs no spare node |
-| `preStopDrainSeconds` / `terminationGracePeriodSeconds` | `0` / `30` | Drain delay before SIGTERM (10 with one-pod-at-a-time) and the grace period it counts against |
+| `preStopDrainSeconds` / `terminationGracePeriodSeconds` | `0` / `30` | Time not ready but still serving before SIGTERM (`15` / `45` with one-pod-at-a-time and `readinessProbe.periodSeconds: 2`) and the grace period it counts against |
 | `autoscaling.enabled` / `pdb.enabled` | `false` / `false` | Optional operational controls |
+| `config.databasePoolSize` | `""` | Query pool per replica (default 10). Reserve one additional PostgreSQL connection for the edition lock and another for EE session recovery when active. Include overlapping pods during rollouts. |
+| `config.mcpSessionRecoveryEnabled` | `""` | Off by default. In EE, `"true"` stores the legacy MCP handshake in PostgreSQL so another replica can take over. Keep sticky routing for in-flight calls. |
 | `config.*` | `""` | Non-secret env (auth toggles, OIDC IDs, URLs, OTEL); only-if-set |
 
 `config.*` and secrets are never baked into the image, so each customer (bank
